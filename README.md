@@ -12,6 +12,8 @@ Backend je čisté PHP 8.2+ bez frameworku, databáza je SQLite a frontend tvor�
 | **Kontrola proti katastrálnej mape ČÚZK** | **Nočný režim** |
 | ![ČÚZK](docs/screenshots/04-katastr-cuzk.jpg) | ![Noc](docs/screenshots/05-noc.jpg) |
 
+<p align="center"><img src="docs/screenshots/06-mobil.jpg" alt="Mobil" width="280"></p>
+
 ---
 
 ## Spustenie
@@ -177,8 +179,8 @@ Namerané hodnoty (dlaždice okolo Jičína, gzip):
 Viagem v zadaní uvádza, že používanie AI nástrojov podporuje, a ja som ich využil naplno:
 
 - **~30 min (ja):** prečítanie zadania, premyslenie priorít (plynulosť, čisté PHP, celý okres, funkcie užitočné pri výkupe pozemkov) a napísanie podrobného zadania pre AI agenta.
-- **~1 h 15 min (Claude Code, autonómne):** výber zdroja dát, implementácia backendu aj frontendu, testy, overenie v prehliadači, screenshoty a tento README. Priebežne som dopĺňal požiadavky (napr. vlastné potvrdzovacie dialógy namiesto systémových).
-- **Spolu ~1 h 45 min**, teda pod odhadom 4–12 h zo zadania.
+- **~1 h (Claude Code, autonómne):** výber zdroja dát, implementácia backendu aj frontendu, testy, overenie v prehliadači, screenshoty a tento README. Priebežne som dopĺňal požiadavky (napr. vlastné potvrdzovacie dialógy namiesto systémových).
+- **Spolu ~1 h 30 min**, teda pod odhadom 4–12 h zo zadania.
 
 ---
 
