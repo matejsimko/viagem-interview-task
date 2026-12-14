@@ -174,22 +174,45 @@ final class Application
         $out = fopen('php://temp', 'r+');
         assert($out !== false);
         fwrite($out, "\xEF\xBB\xBF");
-        $columns = ['Parcela', 'Katastrální území', 'Kód k. ú.', 'Obec', 'Druh pozemku', 'Způsob využití', 'Výměra (m²)', 'Nahlížení do KN'];
+        $columns = [
+            'Parcela', 'Katastrální území', 'Kód k. ú.', 'Obec', 'Druh pozemku', 'Způsob využití',
+            'Zemědělská půda', 'Výměra (m²)', 'Výměra (ha)', 'BPEJ', 'Ochrana', 'GPS (lat, lon)', 'Nahlížení do KN',
+        ];
         fputcsv($out, $columns, ';', '"', '');
         $total = 0;
         foreach ($parcels->summaries($ids) as $p) {
             $total += $p['vymera'];
             fputcsv($out, [
-                $p['oznaceni'], $p['ku']['nazev'], $p['ku']['kod'], $p['obec'],
-                $p['druh_pozemku']['nazev'] ?? '', $p['zpusob_vyuziti']['nazev'] ?? '', $p['vymera'], $p['odkazy']['nahlizeni'],
+                self::csvCell((string) $p['oznaceni']),
+                self::csvCell((string) $p['ku']['nazev']),
+                $p['ku']['kod'],
+                self::csvCell((string) $p['obec']),
+                self::csvCell((string) ($p['druh_pozemku']['nazev'] ?? '')),
+                self::csvCell((string) ($p['zpusob_vyuziti']['nazev'] ?? '')),
+                $p['zemedelska_puda'] ? 'Ano' : 'Ne',
+                $p['vymera'],
+                number_format($p['vymera'] / 10000, 4, ',', ''),
+                implode(', ', $p['bpej_kody']),
+                self::csvCell(implode(', ', $p['ochrana'])),
+                sprintf('%.6f, %.6f', $p['bod']['lat'], $p['bod']['lon']),
+                $p['odkazy']['nahlizeni'],
             ], ';', '"', '');
         }
-        fputcsv($out, ['Celkem', '', '', '', '', '', $total, ''], ';', '"', '');
+        fputcsv($out, [
+            'Celkem', '', '', '', '', '', '',
+            $total, number_format($total / 10000, 4, ',', ''), '', '', '', '',
+        ], ';', '"', '');
         rewind($out);
 
         return new Response((string) stream_get_contents($out), 200, [
             'Content-Type' => 'text/csv; charset=utf-8',
             'Content-Disposition' => "attachment; filename=\"vykupni-seznam-$date.csv\"",
         ]);
+    }
+
+    /** Ochrana proti CSV formula injection v Excelu (buňky začínající =, +, -, @). */
+    private static function csvCell(string $value): string
+    {
+        return $value !== '' && str_contains("=+-@\t\r", $value[0]) ? "'" . $value : $value;
     }
 }

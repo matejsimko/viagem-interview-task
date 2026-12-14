@@ -57,27 +57,14 @@ final class ParcelRepository
      */
     public function summaries(array $ids): array
     {
-        if ($ids === []) {
-            return [];
-        }
-        $placeholders = implode(',', array_fill(0, count($ids), '?'));
-        $stmt = $this->pdo->prepare(self::SELECT . " WHERE p.id IN ($placeholders)");
-        $stmt->execute($ids);
-        $byId = [];
-        foreach ($stmt->fetchAll() as $row) {
-            $summary = $this->summary($row);
-            [$lon, $lat] = WebMercator::toLonLat((float) $row['label_x'], (float) $row['label_y']);
-            $summary['bod'] = ['lon' => round($lon, 7), 'lat' => round($lat, 7)];
-            $summary['odkazy'] = ['nahlizeni' => self::NAHLIZENI_URL . $row['id']];
-            $byId[(int) $row['id']] = $summary;
-        }
+        $rows = $this->rowsByIds($ids);
 
-        // zachovat pořadí, ve kterém je uživatel přidával
-        return array_values(array_filter(array_map(static fn (int $id) => $byId[$id] ?? null, $ids)));
+        return array_map(fn (array $row): array => $this->enrichedSummary($row), $rows);
     }
 
     /**
      * Geometrie parcel jako GeoJSON FeatureCollection (export výkupního seznamu).
+     * Jeden SQL dotaz místo N+1 dotazů.
      *
      * @param list<int> $ids
      * @return array<string, mixed>
@@ -85,11 +72,8 @@ final class ParcelRepository
     public function featureCollection(array $ids): array
     {
         $features = [];
-        foreach ($this->summaries($ids) as $summary) {
-            $row = $this->row((int) $summary['id']);
-            if ($row === null) {
-                continue;
-            }
+        foreach ($this->rowsByIds($ids) as $row) {
+            $summary = $this->enrichedSummary($row);
             $features[] = [
                 'type' => 'Feature',
                 'id' => $summary['id'],
@@ -100,7 +84,11 @@ final class ParcelRepository
                     'obec' => $summary['obec'],
                     'druh_pozemku' => $summary['druh_pozemku']['nazev'] ?? null,
                     'zpusob_vyuziti' => $summary['zpusob_vyuziti']['nazev'] ?? null,
+                    'zemedelska_puda' => $summary['zemedelska_puda'],
                     'vymera_m2' => $summary['vymera'],
+                    'vymera_ha' => round($summary['vymera'] / 10000, 4),
+                    'bpej' => $summary['bpej_kody'],
+                    'ochrana' => $summary['ochrana'],
                     'nahlizeni_do_kn' => $summary['odkazy']['nahlizeni'],
                 ],
                 'geometry' => self::toGeoJson(GeometryCodec::decode($row['geom'])),
@@ -154,6 +142,51 @@ final class ParcelRepository
         JOIN ku k ON k.kod = p.ku_kod
         JOIN obec o ON o.kod = k.obec_kod
         SQL;
+
+    /**
+     * @param list<int> $ids
+     * @return list<array<string, mixed>>
+     */
+    private function rowsByIds(array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $placeholders = implode(',', array_fill(0, count($ids), '?'));
+        $stmt = $this->pdo->prepare(self::SELECT . " WHERE p.id IN ($placeholders)");
+        $stmt->execute($ids);
+        $byId = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $byId[(int) $row['id']] = $row;
+        }
+
+        // zachovat pořadí, ve kterém uživatel parcely přidával
+        $ordered = [];
+        foreach ($ids as $id) {
+            if (isset($byId[$id])) {
+                $ordered[] = $byId[$id];
+            }
+        }
+
+        return $ordered;
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function enrichedSummary(array $row): array
+    {
+        $summary = $this->summary($row);
+        [$lon, $lat] = WebMercator::toLonLat((float) $row['label_x'], (float) $row['label_y']);
+        $summary['zemedelska_puda'] = $this->codebooks->isAgricultural((int) $row['druh_pozemku']);
+        $summary['bpej_kody'] = array_column($this->bpej($row['bpej']), 'kod');
+        $summary['ochrana'] = array_column($this->protections($row['ochrana']), 'nazev');
+        $summary['bod'] = ['lon' => round($lon, 7), 'lat' => round($lat, 7)];
+        $summary['odkazy'] = ['nahlizeni' => self::NAHLIZENI_URL . $row['id']];
+
+        return $summary;
+    }
 
     /** @return array<string, mixed>|null */
     private function row(int $id): ?array

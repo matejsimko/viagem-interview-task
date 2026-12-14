@@ -99,7 +99,7 @@ final class AreaRepository
         $stmt = $this->pdo->prepare(<<<SQL
             SELECT p.id, p.kmenove_cislo, p.pododdeleni, p.vymera, p.druh_pozemku, k.nazev AS ku
             FROM parcela p JOIN ku k ON k.kod = p.ku_kod
-            $where {$this->and($where)} p.druh_pozemku IN (2, 3, 4, 5, 6, 7)
+            $where {$this->and($where)} p.druh_pozemku IN (2, 3, 4, 5, 6, 7, 8)
             ORDER BY p.vymera DESC LIMIT 5
             SQL);
         $stmt->execute($params);
