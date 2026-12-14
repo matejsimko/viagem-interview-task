@@ -125,13 +125,17 @@
         </div>
         <button class="icon-btn" id="tray-close" title="Zavřít"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     </div>
+    <div class="tray-breakdown" id="tray-breakdown" hidden></div>
     <ul class="tray-list" id="tray-list"></ul>
     <div class="tray-actions">
         <button class="btn ghost" id="tray-fit">Zobrazit na mapě</button>
         <a class="btn ghost" id="tray-geojson" download>GeoJSON</a>
         <a class="btn primary" id="tray-csv" download>Export do Excelu</a>
     </div>
-    <button class="link-btn danger" id="tray-clear">Vyprázdnit seznam</button>
+    <div class="tray-foot">
+        <button class="link-btn" id="tray-share">Sdílet odkaz na výběr</button>
+        <button class="link-btn danger" id="tray-clear">Vyprázdnit seznam</button>
+    </div>
 </section>
 
 <!-- Stavová lišta -->

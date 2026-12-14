@@ -124,20 +124,7 @@ export class DetailPanel extends EventTarget {
                     </div>`).join('')}
             </section>` : ''}
 
-            ${p.sousede.length ? `
-            <section class="d-section">
-                <h4>Sousední parcely (${p.sousede.length})</h4>
-                <div class="neighbours">
-                    ${p.sousede.map((s) => `
-                        <div class="neighbour" data-id="${s.id}" data-lon="${s.bod.lon}" data-lat="${s.bod.lat}">
-                            <i style="background:${colorOf(s.druh_pozemku?.kod)}"></i>
-                            <b>${h(s.oznaceni)}<span> · ${h(s.druh_pozemku?.nazev ?? '')}</span></b>
-                            <span>${formatArea(s.vymera)}</span>
-                            <button class="add" data-action="neighbour-shortlist" data-id="${s.id}" title="Přidat do výkupního seznamu">+</button>
-                        </div>`).join('')}
-                </div>
-                <p class="muted-note">Pro scelování pozemků: sousedy přidáš do seznamu tlačítkem +.</p>
-            </section>` : ''}
+            ${p.sousede.length ? this.renderNeighboursSection(p) : ''}
 
             <section class="d-section">
                 <h4>Odkazy</h4>
@@ -149,6 +136,41 @@ export class DetailPanel extends EventTarget {
                 <p class="muted-note">Vlastníky a listy vlastnictví ČÚZK jako otevřená data neposkytuje – odkaz vede přímo na parcelu v Nahlížení do katastru.</p>
             </section>
         `;
+    }
+
+    /** Blok pro scelování: aktuální parcela + sousední zemědělské (nebo všichni sousedé u nezemědělské). */
+    consolidationBlock(p) {
+        const agriNeighbours = p.sousede.filter((s) => s.zemedelska_puda);
+        const useAgri = p.zemedelska_puda && agriNeighbours.length > 0;
+        const members = useAgri ? [p, ...agriNeighbours] : [p, ...p.sousede];
+        return {
+            ids: members.map((m) => m.id),
+            totalArea: members.reduce((sum, m) => sum + m.vymera, 0),
+            label: useAgri ? 'Scelit zemědělský blok' : 'Scelit blok',
+        };
+    }
+
+    renderNeighboursSection(p) {
+        const block = this.consolidationBlock(p);
+        return `
+            <section class="d-section">
+                <div class="d-section-head">
+                    <h4>Sousední parcely (${p.sousede.length})</h4>
+                    <button class="link-btn" data-action="consolidate" title="Přidat parcelu i sousedy do výkupního seznamu">
+                        + ${block.label} (${formatArea(block.totalArea)})
+                    </button>
+                </div>
+                <div class="neighbours">
+                    ${p.sousede.map((s) => `
+                        <div class="neighbour" data-id="${s.id}" data-lon="${s.bod.lon}" data-lat="${s.bod.lat}">
+                            <i style="background:${colorOf(s.druh_pozemku?.kod)}"></i>
+                            <b>${h(s.oznaceni)}<span> · ${h(s.druh_pozemku?.nazev ?? '')}</span></b>
+                            <span>${formatArea(s.vymera)}</span>
+                            <button class="add" data-action="neighbour-shortlist" data-id="${s.id}" title="Přidat do výkupního seznamu">+</button>
+                        </div>`).join('')}
+                </div>
+                <p class="muted-note">Pro scelování pozemků: přidej jednotlivé sousedy tlačítkem + nebo celý blok jedním klikem.</p>
+            </section>`;
     }
 
     /** Označí sousedy, kteří už jsou ve výkupním seznamu. */
@@ -165,12 +187,25 @@ export class DetailPanel extends EventTarget {
             main.classList.toggle('primary', !inList);
             main.innerHTML = inList ? ICONS.check + 'Ve výkupním seznamu' : ICONS.plus + 'Přidat do výkupu';
         }
+        const consolidate = this.body.querySelector('[data-action="consolidate"]');
+        if (consolidate && this.current) {
+            const block = this.consolidationBlock(this.current);
+            const allIn = block.ids.every((id) => shortlist.has(id));
+            consolidate.textContent = allIn
+                ? `✓ Blok v seznamu (${formatArea(block.totalArea)})`
+                : `+ ${block.label} (${formatArea(block.totalArea)})`;
+            consolidate.disabled = allIn;
+        }
     }
 
     onClick(e) {
         const action = e.target.closest('[data-action]');
         if (action) {
             e.stopPropagation();
+            if (action.dataset.action === 'consolidate' && this.current) {
+                this.dispatchEvent(new CustomEvent('consolidate', { detail: this.consolidationBlock(this.current) }));
+                return;
+            }
             const detail = { id: Number(action.dataset.id ?? this.current?.id) };
             this.dispatchEvent(new CustomEvent(action.dataset.action, { detail }));
             return;

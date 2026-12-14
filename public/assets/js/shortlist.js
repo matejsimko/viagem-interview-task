@@ -36,6 +36,9 @@ export class Shortlist extends EventTarget {
             });
         }
         this.$('#tray-fit').addEventListener('click', () => this.dispatchEvent(new CustomEvent('fit', { detail: [...this.items.values()] })));
+        this.$('#tray-share').addEventListener('click', () => {
+            if (this.items.size) this.dispatchEvent(new CustomEvent('share', { detail: [...this.items.keys()] }));
+        });
         this.$('#tray-list').addEventListener('click', (e) => {
             const li = e.target.closest('li[data-id]');
             if (!li) return;
@@ -64,10 +67,11 @@ export class Shortlist extends EventTarget {
 
     async add(ids) {
         const missing = ids.filter((id) => !this.items.has(id));
-        if (!missing.length) return;
+        if (!missing.length) return 0;
         const summaries = await api.parcels(missing);
         for (const s of summaries) this.items.set(s.id, s);
-        this.changed(true);
+        if (summaries.length) this.changed(true);
+        return summaries.length;
     }
 
     remove(id) {
@@ -93,8 +97,12 @@ export class Shortlist extends EventTarget {
         if (!ok) return;
         const link = document.createElement('a');
         link.href = api.exportUrl([...this.items.keys()], format);
-        link.download = '';
+        link.download = `vykupni-seznam-${date}.${format}`;
+        link.style.display = 'none';
+        // Firefox vyžaduje, aby byl odkaz před kliknutím připojený v DOM
+        document.body.append(link);
         link.click();
+        link.remove();
     }
 
     toggleTray(force) {
@@ -134,6 +142,32 @@ export class Shortlist extends EventTarget {
             ? `${count} ${plural(count, ['parcela', 'parcely', 'parcel'])} · ${formatArea(total)}`
             : 'Zatím prázdný';
 
+        const breakdownEl = this.$('#tray-breakdown');
+        if (count) {
+            const byType = new Map();
+            let protectedCount = 0;
+            for (const s of items) {
+                const kod = s.druh_pozemku?.kod ?? 14;
+                const nazev = s.druh_pozemku?.nazev ?? 'ostatní';
+                const prev = byType.get(kod) ?? { kod, nazev, vymera: 0 };
+                prev.vymera += s.vymera;
+                byType.set(kod, prev);
+                if (s.ochrana?.length) protectedCount++;
+            }
+            const chips = [...byType.values()]
+                .sort((a, b) => b.vymera - a.vymera)
+                .slice(0, 4)
+                .map((g) => `<span class="chip"><i style="background:${colorOf(g.kod)}"></i>${h(g.nazev)} · ${formatArea(g.vymera)}</span>`);
+            if (protectedCount) {
+                chips.push(`<span class="chip warn">${protectedCount}× s ochranou</span>`);
+            }
+            breakdownEl.innerHTML = chips.join('');
+            breakdownEl.hidden = false;
+        } else {
+            breakdownEl.innerHTML = '';
+            breakdownEl.hidden = true;
+        }
+
         this.$('#tray-list').innerHTML = count
             ? items.map((s) => `
                 <li data-id="${s.id}">
@@ -151,5 +185,7 @@ export class Shortlist extends EventTarget {
             link.setAttribute('aria-disabled', String(!count));
         }
         this.$('#tray-fit').disabled = !count;
+        this.$('#tray-share').disabled = !count;
+        this.$('#tray-clear').disabled = !count;
     }
 }

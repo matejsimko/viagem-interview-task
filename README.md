@@ -45,7 +45,7 @@ Jednotlivé kroky sa dajú spustiť aj samostatne:
 | `php bin/import.php` | importuje do `data/parcely.sqlite`; zapisuje do dočasného súboru a na konci ho atomicky prehodí, takže beh aplikácie nepreruší |
 | `php bin/warm-tiles.php` | predgeneruje dlaždice z8–16 paralelne (počet procesov = počet jadier) |
 | `composer check` | kontrola kvality dát (geometrická plocha oproti výmere z katastra) |
-| `composer test` / `composer stan` | PHPUnit (14 testov) / PHPStan level 6 (0 chýb) |
+| `composer test` / `composer stan` | PHPUnit (22 testov, 168 assertions) / PHPStan level 6 (0 chýb) |
 
 `composer serve` spúšťa vstavaný PHP server s `PHP_CLI_SERVER_WORKERS=8`, aby prehliadač mohol paralelne sťahovať dlaždice. V produkcii by pred tým bol nginx a PHP-FPM (pozri nižšie).
 
@@ -60,13 +60,13 @@ Jednotlivé kroky sa dajú spustiť aj samostatne:
 
 **Navyše, s ohľadom na to, čím sa Viagem zaoberá (výkup pozemkov)**
 - **Výkupný radar**: zvýrazní poľnohospodárske parcely nad zvolenou výmerou, takže veľké celky sú na leteckej mape vidieť na prvý pohľad.
-- **Výkupný zoznam**: parcely sa pridávajú klikom so Shiftom, klávesom `S` alebo tlačidlom „+“ pri susedoch. Zoznam ukáže súčet plochy a ide exportovať do **Excelu (CSV)** alebo **GeoJSON** (napr. pre QGIS). Ukladá sa v prehliadači.
+- **Výkupný zoznam a scelovanie**: parcely sa pridávajú klikom so Shiftom, klávesom `S`, tlačidlom „+“ pri susedoch alebo jedným klikom cez **„+ Scelit zemědělský blok“** (pridá parcelu aj dotýkajúcich sa poľnohospodárskych susedov naraz). Zoznam zobrazuje súčet plochy, rozpad podľa druhov pozemkov a počtu ochrán, dá sa **zdieľať odkazom (`?vykup=…`)** a exportovať do **Excelu (CSV)** (vrátane výmery v ha, BPEJ, ochrany, GPS a ochrany proti formula injection) alebo **GeoJSON** (napr. pre QGIS). Ukladá sa v prehliadači.
 - **BPEJ rozpad**: koľko z parcely pripadá na ktorú bonitu pôdy. Od BPEJ sa odvíja úradná cena poľnohospodárskeho pozemku.
 - **Susedné parcely**: pri výkupe sa obvykle skladajú súvislé celky.
 - **Štatistiky** okresu a k. ú. v strede mapy: druhy pozemkov, podiel poľnohospodárskej pôdy, top 5 najväčších poľnohospodárskych parciel. Kliknutím na legendu sa druhy filtrujú, Alt+klik nechá iba jeden druh.
 - **Hľadanie** parcely (`355 Jičín`, `st. 1 Jičín`, `1746/1 Jičín`, `Husova`), adresy, obce aj k. ú., bez ohľadu na diakritiku.
 - Podklady: mapa, ortofoto ČÚZK, nočný režim a **prekrytie oficiálnou katastrálnou mapou ČÚZK (WMS)**, ktoré slúži ako vizuálny dôkaz, že geometrie sedia.
-- Zdieľateľný odkaz: URL obsahuje pozíciu mapy aj otvorenú parcelu (`?parcela=…`).
+- Zdieľateľný odkaz: URL obsahuje pozíciu mapy, otvorenú parcelu (`?parcela=…`) aj zdieľaný výkupný zoznam (`?vykup=…`).
 - Mobil (bottom sheet), klávesové skratky, `prefers-reduced-motion`, `prefers-contrast`, ARIA pre hľadanie.
 
 Rozhranie je **v češtine**, pretože používatelia sú v ČR a celá terminológia (k. ú., BPEJ, parcela st./parc. č.) pochádza z českého katastra.
@@ -118,13 +118,13 @@ Namerané hodnoty (dlaždice okolo Jičína, gzip):
 | veľkosť | 15 kB | 32 kB | 253 kB | 308 kB | 224 kB | 211 kB | 161 kB | 65 kB | 21 kB |
 
 - Odpoveď z cache: ~1–3 ms. Detail parcely: ~3 ms. Hľadanie: ~10 ms.
-- V stavovej lište vpravo dole je počas pohybu mapy živý ukazovateľ **fps**.
+- Reálne meranie na GPU (Chrome, Apple M4 Metal): **60 fps** pri plynulom posune nad celým okresom (zoom 10), až **120 fps** pri priblížení na katastrálne územie. V stavovej lište vpravo dole je počas pohybu mapy živý ukazovateľ **fps**.
 
 ---
 
 ## Testy a kvalita
 
-- `composer test`: projekcia Křovák overená na **oficiálnom príklade EPSG** (rozdiel 1·10⁻⁷ °), enkóder MVT na **príkladoch zo špecifikácie** Mapbox Vector Tile, protobuf varint/zigzag, kódovanie geometrie, oblúky.
+- `composer test`: **22 testov (168 assertions)** – projekcia Křovák overená na **oficiálnom príklade EPSG** (rozdiel 1·10⁻⁷ °), enkóder MVT na **príkladoch zo špecifikácie** Mapbox Vector Tile, protobuf varint/zigzag, kódovanie geometrie, oblúky, HTTP router a integračné testy repozitárov, vyhľadávania, štatistík a CSV/GeoJSON exportov nad izolovanou SQLite databázou.
 - `composer stan`: PHPStan level 6 bez chýb.
 - `composer check`: geometrická plocha oproti výmere z katastra. 65 % parciel sa líši o menej než 1 %, 89 % o menej než 5 %. Zvyšok sú hlavne malé parcely a staré mapy, kde výmera v katastri nie je vypočítaná z dnešnej geometrie. Je to známa vlastnosť KN, nie chyba importu.
 - Vizuálna kontrola: vrstva „Katastr ČÚZK“ (oficiálna WMS) sa kryje s našimi hranicami (screenshot vyššie).

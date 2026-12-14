@@ -78,6 +78,17 @@ async function start() {
     detail.addEventListener('open', (e) => openParcel(e.detail.id, { fly: true }));
     detail.addEventListener('shortlist', (e) => toggleShortlist(e.detail.id));
     detail.addEventListener('neighbour-shortlist', (e) => toggleShortlist(e.detail.id));
+    detail.addEventListener('consolidate', async (e) => {
+        try {
+            const added = await shortlist.add(e.detail.ids);
+            toast(added
+                ? `Sceleno do výkupu: +${added} (celý blok ${formatArea(e.detail.totalArea)})`
+                : 'Celý blok už je ve výkupním seznamu');
+        } catch (error) {
+            console.error(error);
+            toast('Blok se nepodařilo přidat – zkus to znovu');
+        }
+    });
     detail.addEventListener('focus', () => detail.current && parcelMap.focus(detail.current.bbox));
     detail.addEventListener('copy', async () => {
         try {
@@ -112,13 +123,26 @@ async function start() {
         detail.updateNeighbourButtons(e.detail);
     });
     shortlist.addEventListener('open', (e) => openParcel(e.detail.id, { fly: true }));
-    shortlist.addEventListener('fit', (e) => {
-        const points = e.detail.map((s) => [s.bod.lon, s.bod.lat]);
+    shortlist.addEventListener('fit', (e) => fitShortlist(e.detail));
+    shortlist.addEventListener('share', async (e) => {
+        const url = new URL(location.href);
+        url.searchParams.delete('parcela');
+        url.searchParams.set('vykup', e.detail.join(','));
+        try {
+            await navigator.clipboard.writeText(url.toString());
+            toast('Odkaz na výkupní seznam zkopírován');
+        } catch {
+            history.replaceState(null, '', url);
+            toast('Odkaz je v adresním řádku – zkopíruj ho odtud');
+        }
+    });
+    function fitShortlist(items) {
+        const points = items.map((s) => [s.bod.lon, s.bod.lat]);
         if (!points.length) return;
         const lons = points.map((p) => p[0]);
         const lats = points.map((p) => p[1]);
         parcelMap.focus([Math.min(...lons) - 0.002, Math.min(...lats) - 0.001, Math.max(...lons) + 0.002, Math.max(...lats) + 0.001]);
-    });
+    }
     parcelMap.setShortlist(shortlist.ids);
 
     // ---------- Vyhledávání ----------
@@ -229,8 +253,26 @@ async function start() {
     // ---------- Stav: fps, zoom, načítání ----------
     monitor(map);
 
-    // ---------- Odkaz na parcelu v URL ----------
-    const initial = new URLSearchParams(location.search).get('parcela');
+    // ---------- Odkaz na parcelu nebo výkupní seznam v URL ----------
+    const params = new URLSearchParams(location.search);
+    const initial = params.get('parcela');
+    const sharedList = params.get('vykup');
+    if (sharedList) {
+        const ids = sharedList.split(',').map(Number).filter((n) => Number.isInteger(n) && n > 0);
+        if (ids.length) {
+            map.once('idle', async () => {
+                try {
+                    await shortlist.add(ids);
+                    if (!initial) shortlist.toggleTray(true);
+                    if (!parcelMap.hadInitialPosition) fitShortlist([...shortlist.items.values()]);
+                    toast(`Načten sdílený výkupní seznam (${shortlist.items.size})`);
+                } catch (error) {
+                    console.error(error);
+                    toast('Sdílený seznam se nepodařilo načíst');
+                }
+            });
+        }
+    }
     if (initial) map.once('idle', () => openParcel(Number(initial), { fly: !parcelMap.hadInitialPosition }));
 }
 
@@ -288,7 +330,9 @@ function renderAbout(meta) {
         [formatNumber(c.AdresniMisto), 'adresních míst'],
         [`${c.Obec} / ${c.KatastralniUzemi}`, 'obcí / katastrálních území'],
     ].map(([v, l]) => `<li><b>${v}</b>${l}</li>`).join('');
-    $('#about-open').addEventListener('click', () => $('#about').showModal());
+    const about = $('#about');
+    $('#about-open').addEventListener('click', () => about.showModal());
+    about.addEventListener('click', (e) => { if (e.target === about) about.close(); });
 }
 
 start().catch((error) => {
