@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="cs">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>Parcely Jičínsko · katastrální mapa pro výkup pozemků</title>
+    <meta name="description" content="Interaktivní mapa všech 271 tisíc katastrálních parcel okresu Jičín. Data ČÚZK (RÚIAN).">
+    <meta name="theme-color" content="#010056">
+    <link rel="icon" href="assets/img/mark.svg" type="image/svg+xml">
+    <link rel="preload" href="assets/fonts/manrope-latin-ext.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
+    <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<div id="map" aria-label="Mapa parcel"></div>
+
+<!-- Úvodní obrazovka -->
+<div class="splash" id="splash" aria-hidden="true">
+    <div class="splash-inner">
+        <svg class="splash-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#mark"/></svg>
+        <div class="splash-title">Parcely <span>Jičínsko</span></div>
+        <div class="splash-bar"><i></i></div>
+        <div class="splash-note" id="splash-note">Načítám katastr…</div>
+    </div>
+</div>
+
+<!-- Horní lišta: značka + vyhledávání -->
+<header class="topbar glass">
+    <a class="brand" href="./" title="Parcely Jičínsko">
+        <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#mark"/></svg>
+        <span class="brand-text"><strong>Parcely</strong> Jičínsko</span>
+    </a>
+    <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 3a7.5 7.5 0 0 1 5.96 12.06l4.24 4.24-1.4 1.4-4.24-4.24A7.5 7.5 0 1 1 10.5 3Zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11Z"/></svg>
+        <input id="search" type="search" autocomplete="off" spellcheck="false"
+               placeholder="Parcela, adresa nebo obec… (např. 1746/1 Jičín)" aria-label="Hledat"
+               role="combobox" aria-expanded="false" aria-controls="search-results">
+        <kbd class="search-kbd">/</kbd>
+        <ul class="search-results glass" id="search-results" role="listbox" hidden></ul>
+    </div>
+</header>
+
+<!-- Levý panel: přehled území + filtry -->
+<aside class="sidebar glass" id="sidebar">
+    <button class="sidebar-toggle" id="sidebar-toggle" aria-expanded="true" title="Skrýt panel">
+        <svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>
+    </button>
+    <div class="sidebar-scroll">
+        <section class="overview" id="overview">
+            <div class="eyebrow" id="overview-eyebrow">Okres</div>
+            <h2 id="overview-title">Jičín</h2>
+            <div class="kpis">
+                <div class="kpi"><span class="kpi-value" id="kpi-count">–</span><span class="kpi-label">parcel</span></div>
+                <div class="kpi"><span class="kpi-value" id="kpi-area">–</span><span class="kpi-label">celková výměra</span></div>
+                <div class="kpi"><span class="kpi-value" id="kpi-agri">–</span><span class="kpi-label">zemědělská půda</span></div>
+            </div>
+            <div class="donut-wrap">
+                <svg class="donut" id="donut" viewBox="0 0 120 120" aria-hidden="true"></svg>
+                <div class="donut-center"><span id="donut-value">–</span><small id="donut-label">orná půda</small></div>
+            </div>
+        </section>
+
+        <section class="block">
+            <div class="block-head">
+                <h3>Druhy pozemků</h3>
+                <button class="link-btn" id="legend-all">vše</button>
+            </div>
+            <ul class="legend" id="legend"></ul>
+        </section>
+
+        <section class="block">
+            <div class="block-head">
+                <h3>Výkupní radar</h3>
+                <label class="switch"><input type="checkbox" id="radar"><span></span></label>
+            </div>
+            <p class="hint">Zvýrazní zemědělské pozemky (orná půda, louky, sady, zahrady) od zvolené výměry, ostatní ztlumí.</p>
+            <div class="range">
+                <input type="range" id="min-area" min="0" max="12" step="1" value="0" aria-label="Minimální výměra">
+                <output id="min-area-out">bez omezení</output>
+            </div>
+        </section>
+
+        <section class="block">
+            <div class="block-head"><h3>Největší zemědělské parcely</h3></div>
+            <ol class="toplist" id="toplist"></ol>
+        </section>
+
+        <footer class="sidebar-foot">
+            <span id="data-date">Data ČÚZK</span>
+            <button class="link-btn" id="about-open">O aplikaci</button>
+        </footer>
+    </div>
+</aside>
+
+<!-- Pravý panel: detail parcely -->
+<aside class="detail glass" id="detail" aria-live="polite" hidden>
+    <button class="icon-btn detail-close" id="detail-close" title="Zavřít (Esc)">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <div class="detail-body" id="detail-body"></div>
+</aside>
+
+<!-- Přepínač podkladu -->
+<div class="basemaps glass" role="radiogroup" aria-label="Podkladová mapa">
+    <button class="basemap active" data-basemap="mapa" role="radio" aria-checked="true"><i class="bm-thumb bm-mapa"></i>Mapa</button>
+    <button class="basemap" data-basemap="letecka" role="radio" aria-checked="false"><i class="bm-thumb bm-letecka"></i>Letecká</button>
+    <button class="basemap" data-basemap="tma" role="radio" aria-checked="false"><i class="bm-thumb bm-tma"></i>Noc</button>
+    <span class="basemaps-sep"></span>
+    <label class="overlay-toggle" title="Oficiální katastrální mapa ČÚZK (WMS) pro porovnání">
+        <input type="checkbox" id="kn-overlay"><span>Katastr ČÚZK</span>
+    </label>
+</div>
+
+<!-- Výkupní seznam -->
+<button class="tray-btn glass" id="tray-open" title="Výkupní seznam">
+    <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="17" r="3.2"/></svg>
+    <span>Výkupní seznam</span>
+    <b id="tray-count">0</b>
+</button>
+<section class="tray glass" id="tray" hidden>
+    <div class="tray-head">
+        <div>
+            <div class="eyebrow">Výkupní seznam</div>
+            <h3 id="tray-summary">Zatím prázdný</h3>
+        </div>
+        <button class="icon-btn" id="tray-close" title="Zavřít"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    </div>
+    <ul class="tray-list" id="tray-list"></ul>
+    <div class="tray-actions">
+        <button class="btn ghost" id="tray-fit">Zobrazit na mapě</button>
+        <a class="btn ghost" id="tray-geojson" download>GeoJSON</a>
+        <a class="btn primary" id="tray-csv" download>Export do Excelu</a>
+    </div>
+    <button class="link-btn danger" id="tray-clear">Vyprázdnit seznam</button>
+</section>
+
+<!-- Stavová lišta -->
+<div class="status glass" id="status">
+    <span class="dot"></span><span id="status-text">Připraveno</span>
+    <span class="sep"></span><span id="status-fps">– fps</span>
+    <span class="sep"></span><span id="status-zoom">z –</span>
+</div>
+
+<div class="tooltip" id="tooltip" hidden></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<!-- O aplikaci -->
+<dialog class="about glass" id="about">
+    <form method="dialog"><button class="icon-btn about-close" title="Zavřít"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form>
+    <svg class="about-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#mark"/></svg>
+    <h2>Parcely Jičínsko</h2>
+    <p>Interaktivní mapa všech katastrálních parcel okresu Jičín – vypracováno jako technický úkol pro <strong>VIAGEM a.s.</strong></p>
+    <ul class="about-list" id="about-stats"></ul>
+    <h3>Ovládání</h3>
+    <ul class="shortcuts">
+        <li><kbd>/</kbd> hledat</li>
+        <li><kbd>Esc</kbd> zavřít detail</li>
+        <li><kbd>S</kbd> přidat vybranou parcelu do seznamu</li>
+        <li><kbd>Shift</kbd> + klik – přidat/odebrat parcelu ze seznamu</li>
+    </ul>
+    <p class="about-small">Zdroj dat: ČÚZK – RÚIAN, výměnný formát (CC BY 4.0). Podklad © OpenStreetMap, OpenFreeMap, ortofoto © ČÚZK.
+        Údaje o vlastnících nejsou otevřená data – detail vede do Nahlížení do KN.</p>
+</dialog>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+        <linearGradient id="mark-g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#4FB3F0"/>
+            <stop offset="1" stop-color="#2790CF"/>
+        </linearGradient>
+        <symbol id="mark" viewBox="0 0 64 64">
+            <!-- vlastní značka: parcela rozdělená na pozemky, jeden zvýrazněný -->
+            <path d="M8 18 L34 6 L58 20 L52 52 L20 58 Z" fill="url(#mark-g)"/>
+            <path d="M34 6 L30 32 L58 20 M30 32 L20 58 M30 32 L52 52 M8 18 L30 32" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/>
+            <path d="M30 32 L52 52 L58 20 Z" fill="#09CE02" opacity=".92"/>
+        </symbol>
+    </defs>
+</svg>
+
+<script src="vendor/maplibre/maplibre-gl.js"></script>
+<script type="module" src="assets/js/main.js"></script>
+</body>
+</html>
