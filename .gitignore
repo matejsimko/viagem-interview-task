@@ -1,0 +1,13 @@
+/vendor/
+/data/raw/
+/data/codebooks/
+/data/cache/
+/data/parcely.sqlite*
+/data/*.log
+.DS_Store
+/.phpunit.cache/
+/.phpunit.result.cache
+# osobné poznámky a zadanie – nie sú súčasťou odovzdávaného repozitára
+/TASKS.md
+/Interview_uloha_Programator.pdf
+/KONTROLA_ZADANIA.md
